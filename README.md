@@ -49,6 +49,10 @@ modelagem-analitica-lakehouse/
 │   ├── 02_ingest_bronze.ipynb
 │   ├── 03_transform_silver.ipynb
 │   └── 04_aggregate_gold.ipynb
+├── scripts/
+│   └── coletar_local.py         # coleta fora do Databricks
+├── tests/
+│   └── test_scraping.py
 ├── requirements.txt
 └── .gitignore
 ```
@@ -65,11 +69,26 @@ Passo 2. Execute os demais scripts DDL (`01`, `02` e `03`) para criar as tabelas
 
 Passo 3. Execute os notebooks em `notebooks/`, na ordem: `01_scrape_to_volume` → `02_ingest_bronze` → `03_transform_silver` → `04_aggregate_gold`.
 
+**No Databricks Free Edition**, o acesso à internet é limitado. O notebook `01` alcançou o site no teste deste projeto; se o seu workspace não conseguir, rode `python scripts/coletar_local.py` no seu computador, envie `dados/livros.json` para a pasta `livros` do Volume e siga do notebook `02`.
+
 Os notebooks importam as funções definidas em `src/common/` — nenhuma lógica de transformação vive fora dos módulos `.py` ou dos notebooks.
 
 ## Status
 
-✅ **Concluído** — pipeline completo, do scraping à camada Gold, com governança via Unity Catalog. Próximas evoluções podem incluir agendamento via Databricks Workflows e testes automatizados de qualidade de dados.
+Os quatro notebooks foram executados no Databricks Free Edition em 29/12/2026. Bronze, Silver e Gold rodaram duas vezes seguidas, para conferir se a repetição duplica dados:
+
+| Tabela | Após a 1ª execução | Após a 2ª execução |
+|---|---:|---:|
+| `bronze.livros_raw` (guarda todas as cargas) | 69 | 138 |
+| `silver.livros` | 69 | 69 |
+| `gold.dim_livro` | 69 | 69 |
+| `gold.dim_categoria` | 3 | 3 |
+| `gold.dim_tempo` | 1 | 1 |
+| `gold.fato_preco_livro` | 69 | 69 |
+
+As chaves dos livros não mudaram entre as execuções, e toda linha da fato encontra as suas dimensões. O histórico de preços ainda não foi testado com coletas de dias diferentes.
+
+Próximas evoluções: agendamento com Databricks Workflows e testes de qualidade de dados.
 
 ## Autor
 

@@ -6,6 +6,8 @@ Este módulo contém apenas funções — a execução acontece no notebook
 `notebooks/04_aggregate_gold.ipynb`.
 """
 
+from typing import List
+
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
@@ -41,12 +43,48 @@ def build_fato_preco_livro(
     dim_categoria: DataFrame,
     dim_tempo: DataFrame,
 ) -> DataFrame:
-    """Junta a Silver com as dimensões para montar a tabela fato."""
-    categoria_dim = dim_categoria.withColumnRenamed("categoria", "categoria_dim")
+    """Troca os valores da Silver pelas chaves das dimensões e monta a fato.
 
+    As dimensões devem ser lidas das tabelas Gold, já com as chaves `sk_*`.
+    """
     return (
-        silver_df.join(dim_livro.select("id_livro"), "id_livro")
-        .join(categoria_dim, silver_df["categoria"] == categoria_dim["categoria_dim"])
-        .join(dim_tempo, silver_df["dt_coleta"] == dim_tempo["data"])
-        .select("id_livro", "categoria", "data", "preco", "rating", "disponivel")
+        silver_df.join(dim_livro.select("id_livro", "sk_livro"), "id_livro")
+        .join(dim_categoria.select("categoria", "sk_categoria"), "categoria")
+        .join(
+            dim_tempo.select(F.col("data").alias("dt_coleta"), "sk_tempo"),
+            "dt_coleta",
+        )
+        .select(
+            "sk_livro", "sk_categoria", "sk_tempo", "preco", "rating", "disponivel"
+        )
+    )
+
+
+def merge_gold_table(df: DataFrame, table_name: str, key_cols: List[str]) -> None:
+    """Atualiza a tabela Gold por MERGE: altera o que existe e insere o que é novo.
+
+    A coluna de identidade não entra no INSERT, então o Delta gera a chave
+    dos registros novos e mantém a dos antigos entre execuções.
+    """
+    view = f"novos_{table_name}"
+    df.createOrReplaceTempView(view)
+
+    condicao = " AND ".join(f"t.{c} = s.{c}" for c in key_cols)
+    outras = [c for c in df.columns if c not in key_cols]
+    colunas = ", ".join(df.columns)
+    valores = ", ".join(f"s.{c}" for c in df.columns)
+    update = (
+        "WHEN MATCHED THEN UPDATE SET " + ", ".join(f"t.{c} = s.{c}" for c in outras)
+        if outras
+        else ""
+    )
+
+    df.sparkSession.sql(
+        f"""
+        MERGE INTO {CATALOG}.gold.{table_name} AS t
+        USING {view} AS s
+        ON {condicao}
+        {update}
+        WHEN NOT MATCHED THEN INSERT ({colunas}) VALUES ({valores})
+        """
     )

@@ -32,7 +32,7 @@ Como estudo de caso (portfólio), o pipeline extrai dados reais via **web scrapi
 ## 3. Camada Silver
 
 - Aplica limpeza e tipagem: conversão de preço textual (`£51.77`) para `DECIMAL(10,2)`, rating textual (`Three`) para `INT`, disponibilidade textual para `BOOLEAN`.
-- Gera um identificador estável (`id_livro`) via hash de título + categoria, e remove duplicados mantendo o registro mais recente.
+- Gera um identificador estável (`id_livro`) via hash de título + categoria, e mantém uma linha por livro e por dia de coleta, o que preserva o histórico de preços.
 - Grava o resultado em `lakehouse_catalog.silver.livros`.
 - Implementado em: funções em `src/common/silver_utils.py` + notebook `notebooks/03_transform_silver.ipynb`.
 
@@ -43,7 +43,9 @@ A camada Gold segue os princípios de modelagem dimensional (esquema estrela):
 - **dim_livro**: título e categoria de cada livro.
 - **dim_categoria**: categorias distintas.
 - **dim_tempo**: datas de coleta, com ano, mês, trimestre e nome do mês.
-- **fato_preco_livro**: fato com preço, rating e disponibilidade por livro/categoria/data de coleta.
+- **fato_preco_livro**: fato com preço, rating e disponibilidade por livro/categoria/data de coleta, ligada às dimensões pelas chaves `sk_*`.
+
+As tabelas são atualizadas com `MERGE`: repetir a execução não duplica linhas nem troca as chaves.
 
 Isso permite consultas analíticas como preço médio e rating médio por categoria, evolução de preços ao longo do tempo, e disponibilidade de estoque.
 
@@ -97,4 +99,4 @@ Para manter o projeto organizado e reutilizável, o código segue uma separaçã
 
 ## Status
 
-✅ Pipeline completo, do scraping à camada Gold, com governança via Unity Catalog.
+Executado no Databricks Free Edition, do scraping à camada Gold. Os totais estão no [README](../README.md#status).
